@@ -60,11 +60,11 @@ def strip_fences(body: str) -> str:
         stripped = line.lstrip(" \t")
         marker = re.match(r"(`{3,}|~{3,})", stripped)
         if fence is None and marker:
-            fence = marker.group(1)[0] * 3
+            fence = marker.group(1)
             continue
         if fence is not None:
             close = re.match(r"(`{3,}|~{3,})[ \t]*\r?\n?$", stripped)
-            if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= 3:
+            if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= len(fence):
                 fence = None
             continue
         out.append(line)

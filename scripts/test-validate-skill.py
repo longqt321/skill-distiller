@@ -334,6 +334,20 @@ class ValidateAndAuditSkillTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 self.assertEqual(self.mod.validate_skill(self._make(tmp, desc, self.GOOD_EVALS, body)), ([], []), body)
 
+    def test_nested_shorter_fence_does_not_close_outer_block(self) -> None:
+        desc = "Use when testing. Do not use for others."
+        body = (
+            "````markdown\n"
+            "```\n"
+            "[inner](./missing-inner.md)\n"
+            "```\n"
+            "[outer](./missing-outer.md)\n"
+            "follow best practices\n"
+            "````\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.mod.validate_skill(self._make(tmp, desc, self.GOOD_EVALS, body)), ([], []))
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(ValidateAndAuditSkillTests)

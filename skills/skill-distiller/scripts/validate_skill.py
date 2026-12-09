@@ -35,10 +35,7 @@ NEGATIVE_CUES = ("do not use", "don't use", "not for")
 QUOTED_RE = re.compile(
     r"\"[^\"\n]*\"|(?<!\w)'[^'\n]*'(?!\w)|\u201c[^\u201d\n]*\u201d|\u2018[^\u2019\n]*\u2019"
 )
-FENCE_RE = re.compile(
-    r"^[ \t]*(?P<f>`{3,}|~{3,})[^\n]*\n.*?^[ \t]*(?P=f)[ \t]*$",
-    re.DOTALL | re.MULTILINE,
-)
+# Fences are removed by strip_fences() (handles longer closing fences).
 ALLOWED_FRONTMATTER_KEYS = {
     "name", "description", "license", "compatibility", "metadata", "allowed-tools",
 }
@@ -53,6 +50,25 @@ GENERIC_FILLER_PHRASES = (
     "use your best judgment", "as appropriate",
 )
 
+
+def strip_fences(body: str) -> str:
+    """Remove fenced Markdown blocks, including indented fences and longer closing fences."""
+    lines = body.splitlines(keepends=True)
+    out: list[str] = []
+    fence: str | None = None
+    for line in lines:
+        stripped = line.lstrip(" \t")
+        marker = re.match(r"(`{3,}|~{3,})", stripped)
+        if fence is None and marker:
+            fence = marker.group(1)[0] * 3
+            continue
+        if fence is not None:
+            close = re.match(r"(`{3,}|~{3,})[ \t]*\r?\n?$", stripped)
+            if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= 3:
+                fence = None
+            continue
+        out.append(line)
+    return "".join(out)
 
 def _strip_quotes(val: str) -> str:
     if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
@@ -266,7 +282,7 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
         warnings.append(f"SKILL.md is {line_count} lines (consider moving detail to references/)")
 
     # Strip fenced code blocks (``` or ~~~) before checking markdown links and personal paths
-    stripped_body = FENCE_RE.sub("", body)
+    stripped_body = strip_fences(body)
     unquoted = QUOTED_RE.sub("", re.sub(r"`[^`]*`", "", stripped_body)).casefold()
     for phrase in FILLER_PHRASES:
         if phrase in unquoted:
@@ -291,7 +307,7 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
         if HTML_INJECTION_RE.search(file_text):
             errors.append(f"suspicious HTML comment prompt-injection pattern in {rel}")
         # Strip fenced blocks and inline code for path/link checks, but inspect raw text for executable pipes.
-        non_code = FENCE_RE.sub("", re.sub(r"`[^`]+`", "", file_text))
+        non_code = strip_fences(re.sub(r"`[^`]+`", "", file_text))
         if HOME_PATH_RE.search(non_code):
             errors.append(f"hardcoded personal home path found in {rel}; use `~` or relative paths")
         if path.suffix in {".md", ".sh"} and PIPE_SHELL_RE.search(file_text):

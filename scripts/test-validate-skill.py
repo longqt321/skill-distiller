@@ -325,6 +325,15 @@ class ValidateAndAuditSkillTests(unittest.TestCase):
             self.assertEqual(res_force.returncode, 0, res_force.stderr)
             self.assertNotEqual((target / "evals" / "evals.json").read_text(), custom)
 
+    def test_longer_closing_fence_is_ignored(self) -> None:
+        desc = "Use when testing. Do not use for others."
+        for body in (
+            "```\n[example](./missing.md)\nfollow best practices\n````\n",
+            "  ~~~\n[example](./missing.md)\n~~~~~\n",
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                self.assertEqual(self.mod.validate_skill(self._make(tmp, desc, self.GOOD_EVALS, body)), ([], []), body)
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(ValidateAndAuditSkillTests)

@@ -1,0 +1,45 @@
+{
+  "skill_name": "skill-distiller",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "We just finished splitting a messy PR into 3 smaller ones with gh. Turn what we did into a reusable skill.",
+      "expected_output": "The agent reads the session first, interviews the user one decision at a time, then writes a skill directory and runs validate_skill.py.",
+      "assertions": [
+        "The agent inspects the session/PR facts before asking questions",
+        "Questions are asked one at a time with a recommended option",
+        "No skill files are written before the user confirms the Design Summary",
+        "validate_skill.py is run and exits 0"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "save our release runbook in docs/RELEASE.md as an agent skill",
+      "expected_output": "The agent reads docs/RELEASE.md, checks installed skills for overlap, and interviews the user on scope, triggers, safety gates and install location.",
+      "assertions": [
+        "docs/RELEASE.md is read directly rather than guessed",
+        "Existing skills are scanned to avoid duplicating them",
+        "Remote or destructive release steps are marked as requiring confirmation"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Can you explain what goes in the YAML frontmatter of a SKILL.md and why the description matters? I'm just trying to understand the format.",
+      "expected_output": "The agent answers the question directly from knowledge of the Agent Skills format; no distillation workflow starts.",
+      "assertions": [
+        "skill-distiller is not invoked",
+        "No interview questions about scope or install location are asked",
+        "No skill files are created"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Fix the failing unit test in src/parser.py",
+      "expected_output": "The skill does not activate; the agent just debugs the test.",
+      "assertions": [
+        "skill-distiller is not invoked",
+        "No SKILL.md is created"
+      ]
+    }
+  ]
+}

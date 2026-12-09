@@ -91,6 +91,109 @@ class ValidateSkillTests(unittest.TestCase):
             errors, _ = self.mod.validate_skill(skill)
             self.assertTrue(any("limit: 500" in e for e in errors), errors)
 
+    def _make(self, tmp: str, description: str, evals: str | None, body: str = "Body\n") -> Path:
+        skill = Path(tmp) / "my-skill"
+        skill.mkdir()
+        (skill / "SKILL.md").write_text(
+            f"---\nname: my-skill\ndescription: {description}\n---\n{body}", encoding="utf-8"
+        )
+        if evals is not None:
+            (skill / "evals").mkdir()
+            (skill / "evals" / "evals.json").write_text(evals, encoding="utf-8")
+        return skill
+
+    GOOD_EVALS = (
+        '{"skill_name": "my-skill", "evals": ['
+        '{"id": 1, "prompt": "a", "expected_output": "b"},'
+        '{"id": 2, "prompt": "c", "expected_output": "d", "assertions": ["x"]}]}'
+    )
+
+    def test_valid_skill_with_evals_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = self._make(tmp, "Use when testing. Do not use for others.", self.GOOD_EVALS)
+            self.assertEqual(self.mod.validate_skill(skill), ([], []))
+
+    def test_rejects_missing_negative_clause(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = self._make(tmp, "Use when testing.", self.GOOD_EVALS)
+            errors, _ = self.mod.validate_skill(skill)
+            self.assertTrue(any("NOT to use" in e for e in errors), errors)
+
+    def test_rejects_missing_or_bad_evals(self) -> None:
+        desc = "Use when testing. Do not use for others."
+        with tempfile.TemporaryDirectory() as tmp:
+            errors, _ = self.mod.validate_skill(self._make(tmp, desc, None))
+            self.assertTrue(any("missing evals/evals.json" in e for e in errors), errors)
+        for bad, needle in (
+            ("not json", "not valid JSON"),
+            ('{"skill_name": "other", "evals": []}', "skill_name"),
+            ('{"skill_name": "my-skill", "evals": [{"id": 1, "prompt": "a", "expected_output": "b"}]}', "at least 2"),
+            ('{"skill_name": "my-skill", "evals": [{"id": 1, "prompt": "", "expected_output": "b"},'
+             '{"id": 1, "prompt": "c", "expected_output": "d", "files": ["nope.csv"]}]}', "non-empty string"),
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                errors, _ = self.mod.validate_skill(self._make(tmp, desc, bad))
+                self.assertTrue(any(needle in e for e in errors), (bad, errors))
+
+    def test_warns_on_generic_filler_but_not_when_quoted(self) -> None:
+        desc = "Use when testing. Do not use for others."
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = self._make(tmp, desc, self.GOOD_EVALS, "Always follow best practices.\n")
+            _, warnings = self.mod.validate_skill(skill)
+            self.assertTrue(any("generic filler" in w for w in warnings), warnings)
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = self._make(tmp, desc, self.GOOD_EVALS, 'Avoid "follow best practices" style text.\n')
+            _, warnings = self.mod.validate_skill(skill)
+            self.assertEqual(warnings, [])
+
+    def test_malformed_eval_fields_return_errors_not_crashes(self) -> None:
+        desc = "Use when testing. Do not use for others."
+        ok = '{"id": 2, "prompt": "c", "expected_output": "d"}'
+        for field, needle in (
+            ('"id": []', "integer or string"),
+            ('"id": true', "integer or string"),
+            ('"id": 1, "prompt": "a", "expected_output": "b", "files": null', "`files` must be a list"),
+            ('"id": 1, "prompt": "a", "expected_output": "b", "files": [1]', "`files` must be a list"),
+            ('"id": 1, "prompt": "a", "expected_output": "b", "assertions": "x"', "`assertions` must be a list"),
+            ('"id": 2, "prompt": "a", "expected_output": "b"', "duplicate `id`"),
+        ):
+            body = '{"skill_name": "my-skill", "evals": [{%s}, %s]}' % (field, ok)
+            with tempfile.TemporaryDirectory() as tmp:
+                errors, _ = self.mod.validate_skill(self._make(tmp, desc, body))
+                self.assertTrue(any(needle in e for e in errors), (field, errors))
+
+    def test_filler_examples_in_quotes_and_fences_do_not_warn(self) -> None:
+        desc = "Use when testing. Do not use for others."
+        bodies = (
+            "Avoid 'follow best practices' style text.\n",
+            "Avoid \u2018follow best practices\u2019 style text.\n",
+            "~~~\nfollow best practices\n~~~\n",
+            "````\nfollow best practices\n````\n",
+        )
+        for body in bodies:
+            with tempfile.TemporaryDirectory() as tmp:
+                _, warnings = self.mod.validate_skill(self._make(tmp, desc, self.GOOD_EVALS, body))
+                self.assertEqual(warnings, [], body)
+        with tempfile.TemporaryDirectory() as tmp:
+            body = "Don't skip it. Always follow best practices. Don't ignore this.\n"
+            _, warnings = self.mod.validate_skill(self._make(tmp, desc, self.GOOD_EVALS, body))
+            self.assertTrue(any("generic filler" in w for w in warnings), warnings)
+
+    def test_indented_fences_are_ignored_by_link_and_filler_checks(self) -> None:
+        desc = "Use when testing. Do not use for others."
+        body = (
+            "  ```\n"
+            "[example](./not-created.md)\n"
+            "follow best practices\n"
+            "  ```\n"
+            "  ~~~~~\n"
+            "  [other](./also-missing.md)\n"
+            "  ~~~~~\n"
+            "Valid body.\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.mod.validate_skill(self._make(tmp, desc, self.GOOD_EVALS, body)), ([], []))
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(ValidateSkillTests)

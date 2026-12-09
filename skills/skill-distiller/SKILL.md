@@ -14,7 +14,7 @@ description: >-
 Converts a real workflow (from the current session or an external source such as a PR, repository, or document) into a clean, cross-agent skill under the open Agent Skills specification (`~/.agents/skills/<name>/` or `.agents/skills/<name>/`).
 
 > Read [references/community-standards.md](./references/community-standards.md) before authoring the final files if you need the full specification, description-writing heuristics, or anti-pattern checklist.
-> See [examples/pr-review-split-case-study.md](./examples/pr-review-split-case-study.md) for a complete worked example distilled from a real GitHub PR review-and-split session.
+> See [examples/pr-review-split-case-study.md](./examples/pr-review-split-case-study.md) for a worked example distilled from a real GitHub PR session, and [examples/validator-evals-case-study.md](./examples/validator-evals-case-study.md) for one where the source is a repository and the interview decides design severity.
 
 ## Core Principles
 
@@ -34,7 +34,7 @@ Gather concrete facts silently before interviewing the user:
 
 1. **Current session / transcript:** List the exact sequence of actions taken, tools/CLIs used, gates passed or failed, unexpected pitfalls hit, and decisions made.
 2. **External source (if provided):** Inspect the target PR, repository (`CONTRIBUTING.md`, ADRs, CI workflows), or document directly.
-3. **Existing skills overlap:** Scan `~/.agents/skills/` and workspace `.agents/skills/` to avoid name collisions and identify skills to reference rather than duplicate.
+3. **Existing skills overlap:** Scan `~/.agents/skills/` and workspace `.agents/skills/` to avoid name collisions and identify skills to reference rather than duplicate. If the `find-skills` skill is installed or `npx skills` is available, also run `npx skills find <keywords>` and apply its quality bar before suggesting an existing skill instead: prefer 1K+ installs, treat under 100 with caution, check source reputation and repo stars. If nothing credible exists, say so and continue.
 4. **Community grounding (when domain practices evolve):** Run a focused web search for current ecosystem standards or CLI flags rather than relying on stale memory.
 
 ---
@@ -66,6 +66,7 @@ Create the skill directory with only the folders actually needed:
 ├── SKILL.md            # Required: YAML frontmatter + crisp procedure (<=500 lines)
 ├── references/         # Optional: bulky specs, checklists, rubrics, templates
 ├── scripts/            # Optional: deterministic validators or CLI helpers
+├── evals/evals.json    # Required: 2-3+ realistic test prompts with expected_output (+ optional assertions)
 └── examples/           # Optional: worked case studies / input-output pairs
 ```
 
@@ -77,6 +78,7 @@ Authoring rules:
   - Use imperative, numbered phases with explicit stop/verification gates.
   - Document concrete failure modes observed in practice (e.g., "If X hook blocks Y, offer non-destructive fallback Z").
   - Link `references/`, `scripts/`, and `examples/` using relative markdown links (`./references/...`).
+  - Write `evals/evals.json` (`skill_name`, `evals[]` with `id`, `prompt`, `expected_output`, optional `files`/`assertions`). Include one casual prompt, one precise prompt, and at least one **near-miss negative** prompt: it shares keywords with the skill but needs something different, so the skill must stay dormant. An obviously unrelated prompt does not count.
   - Keep `SKILL.md` free of personal machine paths, raw tokens, or project-specific noise (put project-specific examples in `examples/`).
 
 ---
@@ -95,10 +97,11 @@ The validator must exit `0` (`OK`). It checks:
 3. `SKILL.md` line budget (≤ 500 lines; warns above 300).
 4. All relative markdown links resolve to existing files inside the skill directory.
 5. No hardcoded personal home paths (`/home/<user>/`, `/Users/<user>/`) or obvious secret patterns.
+6. `description` has a `Do not use for ...` clause and `evals/evals.json` is valid (>= 2 cases, unique ids, existing `files`). Generic filler phrases in the body only warn.
 
 Finally, verify **3-axis triggering** mentally with the user:
 - **Obvious trigger:** Should activate on direct phrasing.
 - **Paraphrased trigger:** Should activate on indirect phrasing of the same intent.
 - **Negative trigger:** Must stay dormant on unrelated tasks.
 
-Report the created file paths, validator output, and how to invoke or test the new skill.
+Then, when the user wants proof, run each eval prompt twice in fresh sessions (with the skill, and with no skill or the previous version) and compare both against `expected_output` and `assertions`; the skill is credited only with what it adds over the baseline (see [references/community-standards.md](./references/community-standards.md) section 4). Report the created file paths, validator output, and how to invoke or test the new skill.

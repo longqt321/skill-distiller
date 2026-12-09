@@ -74,6 +74,10 @@ python3 ~/.agents/skills/skill-distiller/scripts/validate_skill.py path/to/my-sk
 └── .github/                                    # CI workflow + Issue/PR templates
 ```
 
+## Related work
+
+Comparison with Anthropic's `skill-creator`, `book-to-skill` and `find-skills`, with a ranked list of gaps: [docs/research/related-work.md](./docs/research/related-work.md).
+
 ## Contributing
 
 Contributions—bug fixes, validator improvements, and new community skills under `skills/<skill-name>/`—are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines and validation gates.

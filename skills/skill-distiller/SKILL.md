@@ -14,7 +14,7 @@ description: >-
 Converts a real workflow (from the current session or an external source such as a PR, repository, or document) into a clean, cross-agent skill under the open Agent Skills specification (`~/.agents/skills/<name>/` or `.agents/skills/<name>/`).
 
 > Read [references/community-standards.md](./references/community-standards.md) before authoring the final files if you need the full specification, description-writing heuristics, or anti-pattern checklist.
-> See [examples/pr-review-split-case-study.md](./examples/pr-review-split-case-study.md) for a complete worked example distilled from a real GitHub PR review-and-split session.
+> See [examples/pr-review-split-case-study.md](./examples/pr-review-split-case-study.md) for a worked example distilled from a real GitHub PR session, and [examples/validator-evals-case-study.md](./examples/validator-evals-case-study.md) for one where the source is a repository and the interview decides design severity.
 
 ## Core Principles
 

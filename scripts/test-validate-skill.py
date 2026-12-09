@@ -120,7 +120,7 @@ class ValidateAndAuditSkillTests(unittest.TestCase):
                 encoding="utf-8",
             )
             report = self.mod.audit_skill(skill)
-            self.assertTrue(any("negative trigger" in e for e in report["errors"]), report["errors"])
+            self.assertTrue(any("when NOT to use" in e for e in report["errors"]), report["errors"])
             self.assertLess(report["score"], 80)
             joined = " ".join(report["suggestions"])
             self.assertIn("negative trigger", joined)

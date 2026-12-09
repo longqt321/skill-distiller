@@ -28,7 +28,7 @@ The recommended option was marked on each question; the user took all three reco
 ## 4. Resulting Skill Changes
 
 - `validate_evals()` plus a negative-clause error and filler warning in `validate_skill.py`.
-- `evals/evals.json` for `skill-distiller` with three cases: a casual prompt, a precise prompt against a named file, and a negative prompt where the skill must stay dormant.
+- `evals/evals.json` for `skill-distiller` with four cases: a casual prompt, a precise prompt against a named file, a near-miss negative (asks what SKILL.md frontmatter is, so it shares keywords but must not start a distillation), and an unrelated negative.
 - Phase 3 now requires writing evals; Phase 4 lists the new validator checks and an optional run-the-evals step.
 - Five new unit tests; ten pass.
 

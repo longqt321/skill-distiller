@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check shell script syntax
+        run: |
+          bash -n install.sh
+          bash -n scripts/test-install.sh
+
+      - name: Validate all packaged skills
+        run: |
+          for d in skills/*/; do
+            python3 skills/skill-distiller/scripts/validate_skill.py "$d"
+          done
+
+      - name: Run validator unit tests
+        run: python3 scripts/test-validate-skill.py
+
+      - name: Run installer tests
+        run: bash scripts/test-install.sh

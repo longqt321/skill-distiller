@@ -1,0 +1,104 @@
+---
+name: skill-distiller
+description: >-
+  Distills any completed workflow, session transcript, PR lifecycle, repo runbook,
+  or external reference into a portable, community-standard Agent Skill (`SKILL.md`).
+  Use when the user asks to turn a workflow into a skill, save lessons or a repeatable
+  process as a skill, package what we just did into an agent skill, or build a reusable
+  skill from a GitHub PR, repo, or document. Do not use for one-off task execution or
+  editing an unrelated codebase without creating or refactoring a skill.
+---
+
+# Skill Distiller
+
+Converts a real workflow (from the current session or an external source such as a PR, repository, or document) into a clean, cross-agent skill under the open Agent Skills specification (`~/.agents/skills/<name>/` or `.agents/skills/<name>/`).
+
+> Read [references/community-standards.md](./references/community-standards.md) before authoring the final files if you need the full specification, description-writing heuristics, or anti-pattern checklist.
+> See [examples/pr-review-split-case-study.md](./examples/pr-review-split-case-study.md) for a complete worked example distilled from a real GitHub PR review-and-split session.
+
+## Core Principles
+
+1. **Extract from real execution, never generic advice.** Every step, gate, and failure mode must come from observed reality (actual commands, actual errors, actual review rules), not vague LLM filler ("handle errors gracefully").
+2. **3-Level Progressive Disclosure:**
+   - **L1 (Frontmatter):** `name` + `description` (always in context — optimize for user intent and clear triggers).
+   - **L2 (`SKILL.md`):** Concise execution procedure, ≤ 500 lines (aim for 120–250 lines).
+   - **L3 (`references/`, `scripts/`, `examples/`):** Deep specs, templates, helper scripts, and worked examples loaded only on demand.
+3. **Cross-Agent Portability:** Follow the open Agent Skills layout (`SKILL.md` + optional `references/`, `scripts/`, `examples/`) with no hardcoded personal home paths (`/home/<user>/...`) or secrets.
+4. **Reuse before reimplementing:** Check installed skills first; reference existing skills by name instead of duplicating their procedures.
+
+---
+
+## Phase 1: Source Extraction (Read Before Asking)
+
+Gather concrete facts silently before interviewing the user:
+
+1. **Current session / transcript:** List the exact sequence of actions taken, tools/CLIs used, gates passed or failed, unexpected pitfalls hit, and decisions made.
+2. **External source (if provided):** Inspect the target PR, repository (`CONTRIBUTING.md`, ADRs, CI workflows), or document directly.
+3. **Existing skills overlap:** Scan `~/.agents/skills/` and workspace `.agents/skills/` to avoid name collisions and identify skills to reference rather than duplicate.
+4. **Community grounding (when domain practices evolve):** Run a focused web search for current ecosystem standards or CLI flags rather than relying on stale memory.
+
+---
+
+## Phase 2: Deep Branch-by-Branch Interview (Mandatory)
+
+**Always interview the user before writing any skill files.** Walk down the design tree **one decision at a time**, giving a `(Recommended)` option for each branch. Skip any question already answered by inspecting the codebase/session.
+
+Resolve these branches in order:
+
+1. **Scope & Boundaries:** What exact workflow is in scope, what is explicitly out of scope, and what are the concrete inputs and outputs?
+2. **Input Sources & Triggering:** What user phrasings should activate the skill, and what look-alike requests must *not* trigger it?
+3. **Step Rigidity & Safety Gates:** Which steps are strict/mandatory (e.g., validation gates, explicit confirmation before destructive/remote actions like `git push --force`, `gh pr create`, DB writes) vs flexible?
+4. **Error Handling & Edge Cases:** When a tool, API, or check fails (e.g., hook blocks a command, rate limit, missing dependency, upstream conflict), should the agent stop and ask, fall back to a documented alternative, or fail closed?
+5. **Code vs Instruction-Only:** Does any step need a deterministic helper script in `scripts/` (prefer stdlib Python or single-binary Go), or is pure `SKILL.md` + existing CLIs (`gh`, `git`, `rg`, etc.) sufficient (YAGNI)?
+6. **Install Location & Portability:** Global cross-agent (`~/.agents/skills/<name>/`), workspace-shared (`.agents/skills/<name>/`), or custom path?
+7. **Name & Validation Sample:** Confirm final hyphenated `name` and at least one concrete positive + negative trigger example.
+
+After resolving all branches, present a brief **Design Summary** (directory tree, frontmatter draft, referenced skills, scripts if any) and confirm before writing.
+
+---
+
+## Phase 3: Authoring the Skill
+
+Create the skill directory with only the folders actually needed:
+
+```text
+<root>/<skill-name>/
+├── SKILL.md            # Required: YAML frontmatter + crisp procedure (<=500 lines)
+├── references/         # Optional: bulky specs, checklists, rubrics, templates
+├── scripts/            # Optional: deterministic validators or CLI helpers
+└── examples/           # Optional: worked case studies / input-output pairs
+```
+
+Authoring rules:
+- **YAML Frontmatter:**
+  - `name`: lowercase alphanumeric + hyphens, ≤ 64 chars, must match directory name.
+  - `description`: ≤ 1,024 chars, third-person, no XML tags. State **what it does**, **when to use it** (user intent/phrases), and **when NOT to use it**.
+- **Procedure Body:**
+  - Use imperative, numbered phases with explicit stop/verification gates.
+  - Document concrete failure modes observed in practice (e.g., "If X hook blocks Y, offer non-destructive fallback Z").
+  - Link `references/`, `scripts/`, and `examples/` using relative markdown links (`./references/...`).
+  - Keep `SKILL.md` free of personal machine paths, raw tokens, or project-specific noise (put project-specific examples in `examples/`).
+
+---
+
+## Phase 4: Validation & Handoff
+
+Run the bundled validator on the newly created skill directory:
+
+```bash
+python3 ~/.agents/skills/skill-distiller/scripts/validate_skill.py <path-to-skill-dir>
+```
+
+The validator must exit `0` (`OK`). It checks:
+1. Valid YAML frontmatter (`name`, `description`), length limits, character rules, and folder-name match.
+2. `description` contains trigger guidance and no XML tags.
+3. `SKILL.md` line budget (≤ 500 lines; warns above 300).
+4. All relative markdown links resolve to existing files inside the skill directory.
+5. No hardcoded personal home paths (`/home/<user>/`, `/Users/<user>/`) or obvious secret patterns.
+
+Finally, verify **3-axis triggering** mentally with the user:
+- **Obvious trigger:** Should activate on direct phrasing.
+- **Paraphrased trigger:** Should activate on indirect phrasing of the same intent.
+- **Negative trigger:** Must stay dormant on unrelated tasks.
+
+Report the created file paths, validator output, and how to invoke or test the new skill.

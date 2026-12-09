@@ -14,6 +14,7 @@ Stdlib-only validator checking:
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -38,33 +39,56 @@ FENCE_RE = re.compile(
     r"^[ \t]*(?P<f>`{3,}|~{3,})[^\n]*\n.*?^[ \t]*(?P=f)[ \t]*$",
     re.DOTALL | re.MULTILINE,
 )
+ALLOWED_FRONTMATTER_KEYS = {
+    "name", "description", "license", "compatibility", "metadata", "allowed-tools",
+}
+PIPE_SHELL_RE = re.compile(r"\b(?:curl|wget)\b[^\n|]{0,160}\|\s*(?:sudo\s+)?(?:ba)?sh\b", re.IGNORECASE)
+HTML_INJECTION_RE = re.compile(
+    r"<!--[^>]{0,400}\b(?:ignore\s+(?:all\s+)?previous\s+instructions|"
+    r"disregard\s+system\s+prompt|override\s+safety|exfiltrate)\b[^>]{0,400}-->",
+    re.IGNORECASE | re.DOTALL,
+)
+GENERIC_FILLER_PHRASES = (
+    "handle errors appropriately", "follow best practices", "ensure high quality",
+    "use your best judgment", "as appropriate",
+)
+
+
+def _strip_quotes(val: str) -> str:
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
+        return val[1:-1]
+    return val
+
+
 SECRET_RE = re.compile(
     r"(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z\-_]{30,})"
 )
 
 
-def parse_frontmatter(text: str) -> tuple[dict[str, str], str] | None:
+def parse_frontmatter(text: str) -> tuple[dict, str] | None:
+    """Parse standard SKILL.md YAML frontmatter using stdlib only."""
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         return None
-    end_idx = None
-    for idx in range(1, len(lines)):
-        if lines[idx].strip() == "---":
-            end_idx = idx
-            break
-    if end_idx is None:
+    try:
+        end_idx = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+    except StopIteration:
         return None
-
-    fields: dict[str, str] = {}
+    fields: dict = {}
     current_key: str | None = None
+    block_mode: str | None = None  # folded | map | inline-map
     block_lines: list[str] = []
+    map_data: dict[str, str] = {}
 
     def flush() -> None:
-        nonlocal current_key, block_lines
-        if current_key is not None:
-            fields[current_key] = " ".join(part.strip() for part in block_lines if part.strip()).strip()
-            current_key = None
-            block_lines = []
+        nonlocal current_key, block_mode, block_lines, map_data
+        if current_key is None:
+            return
+        if block_mode == "folded":
+            fields[current_key] = " ".join(p.strip() for p in block_lines if p.strip()).strip()
+        elif block_mode in {"map", "inline-map"}:
+            fields[current_key] = dict(map_data)
+        current_key = None; block_mode = None; block_lines = []; map_data = {}
 
     for line in lines[1:end_idx]:
         if not line.strip() or line.lstrip().startswith("#"):
@@ -72,31 +96,40 @@ def parse_frontmatter(text: str) -> tuple[dict[str, str], str] | None:
         if not line[0].isspace() and ":" in line:
             flush()
             key, _, val = line.partition(":")
-            key = key.strip()
-            val = val.strip()
+            key = key.strip(); val = val.strip()
             if val in {">", ">-", "|", "|-"}:
-                current_key = key
-                block_lines = []
+                current_key, block_mode, block_lines = key, "folded", []
+            elif val == "" or val == "{}":
+                current_key, block_mode, map_data = key, "map", {}
+            elif val.startswith("{") and val.endswith("}"):
+                current_key, block_mode, map_data = key, "inline-map", {}
+                for item in val[1:-1].split(","):
+                    if ":" in item:
+                        k, _, v = item.partition(":")
+                        map_data[k.strip()] = _strip_quotes(v.strip())
             else:
-                if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
-                    val = val[1:-1]
-                fields[key] = val
+                fields[key] = _strip_quotes(val)
         elif current_key is not None and line[0].isspace():
-            block_lines.append(line)
+            if block_mode == "folded":
+                block_lines.append(line)
+            elif block_mode == "map" and ":" in line:
+                k, _, v = line.strip().partition(":")
+                map_data[k.strip()] = _strip_quotes(v.strip())
     flush()
-    body = "\n".join(lines[end_idx + 1 :])
-    return fields, body
+    return fields, "\n".join(lines[end_idx + 1:])
 
 
 def validate_evals(skill_dir: Path, name: str) -> list[str]:
-    """Check evals/evals.json against the agentskills.io evaluating-skills layout."""
+    """Check evals/evals.json: the agentskills.io evals[] layout or v2 triggers/functional."""
     path = skill_dir / "evals" / "evals.json"
     if not path.is_file():
         return ["missing evals/evals.json (see https://agentskills.io/skill-creation/evaluating-skills)"]
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        return [f"evals/evals.json is not valid JSON: {exc}"]
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return [f"invalid evals/evals.json: {exc}"]
+    if isinstance(data, dict) and "triggers" in data and "evals" not in data:
+        return validate_trigger_schema(path, name)
     errors: list[str] = []
     if not isinstance(data, dict) or data.get("skill_name") != name:
         errors.append(f"evals/evals.json `skill_name` must equal {name!r}")
@@ -129,6 +162,42 @@ def validate_evals(skill_dir: Path, name: str) -> list[str]:
         assertions = case.get("assertions", [])
         if not isinstance(assertions, list) or not all(isinstance(a, str) and a.strip() for a in assertions):
             errors.append(f"{label} `assertions` must be a list of non-empty strings")
+    return errors
+
+
+def validate_trigger_schema(evals_path: Path, expected_skill: str) -> list[str]:
+    """Validate the v2 triggers/functional eval schema when used instead of the PR3 evals[] schema."""
+    errors: list[str] = []
+    try:
+        data = json.loads(evals_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return [f"invalid evals/evals.json: {exc}"]
+    if not isinstance(data, dict):
+        return ["evals/evals.json root must be a JSON object"]
+    skill_name = data.get("skill", data.get("skill_name"))
+    if expected_skill and skill_name != expected_skill:
+        errors.append(f"evals/evals.json `skill` ({skill_name!r}) does not match {expected_skill!r}")
+    triggers = data.get("triggers")
+    if not isinstance(triggers, dict):
+        errors.append("evals/evals.json missing `triggers` object")
+    else:
+        for axis in ("obvious", "paraphrased", "negative"):
+            items = triggers.get(axis)
+            if not isinstance(items, list) or not items or not all(isinstance(x, str) and x.strip() for x in items):
+                errors.append(f"evals/evals.json `triggers.{axis}` must be a non-empty list of strings")
+    functional = data.get("functional")
+    if functional is not None:
+        if not isinstance(functional, list):
+            errors.append("evals/evals.json `functional` must be a list")
+        else:
+            for idx, case in enumerate(functional):
+                if not isinstance(case, dict):
+                    errors.append(f"evals/evals.json `functional[{idx}]` must be an object"); continue
+                if not isinstance(case.get("prompt"), str) or not case["prompt"].strip():
+                    errors.append(f"evals/evals.json `functional[{idx}].prompt` must be a non-empty string")
+                assertions = case.get("assertions")
+                if not isinstance(assertions, list) or not assertions or not all(isinstance(a, str) and a.strip() for a in assertions):
+                    errors.append(f"evals/evals.json `functional[{idx}].assertions` must be a non-empty list of strings")
     return errors
 
 
@@ -175,6 +244,18 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
         if not any(cue in description.casefold() for cue in NEGATIVE_CUES):
             errors.append("`description` must state when NOT to use the skill (e.g., 'Do not use for ...')")
 
+    unknown_keys = sorted(set(fields) - ALLOWED_FRONTMATTER_KEYS)
+    if unknown_keys:
+        warnings.append(f"non-standard frontmatter key(s): {', '.join(unknown_keys)}")
+    compatibility = fields.get("compatibility", "")
+    if compatibility:
+        if not isinstance(compatibility, str):
+            errors.append("`compatibility` must be a string")
+        elif len(compatibility) > 500:
+            errors.append(f"`compatibility` exceeds 500 chars ({len(compatibility)})")
+    if "metadata" in fields and not isinstance(fields["metadata"], dict):
+        errors.append("`metadata` must be a key-value mapping")
+
     if name:
         errors.extend(validate_evals(skill_dir, name))
 
@@ -207,28 +288,94 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
         rel = path.relative_to(skill_dir)
         if SECRET_RE.search(file_text):
             errors.append(f"possible hardcoded secret in {rel}")
-        # Check for hardcoded home paths outside code comments/examples explaining the rule
-        non_code = re.sub(r"`[^`]+`", "", file_text)
+        if HTML_INJECTION_RE.search(file_text):
+            errors.append(f"suspicious HTML comment prompt-injection pattern in {rel}")
+        # Strip fenced blocks and inline code for path/link checks, but inspect raw text for executable pipes.
+        non_code = FENCE_RE.sub("", re.sub(r"`[^`]+`", "", file_text))
         if HOME_PATH_RE.search(non_code):
             errors.append(f"hardcoded personal home path found in {rel}; use `~` or relative paths")
+        if path.suffix in {".md", ".sh"} and PIPE_SHELL_RE.search(file_text):
+            errors.append(f"unsafe remote shell pipe (`curl|sh` or `wget|bash`) in {rel}")
 
     return errors, warnings
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("Usage: validate_skill.py <path-to-skill-dir>", file=sys.stderr)
-        return 2
-    target = Path(argv[1]).expanduser().resolve()
-    errors, warnings = validate_skill(target)
-    for warning in warnings:
-        print(f"WARN: {warning}")
+def audit_skill(skill_dir: Path) -> dict:
+    """Compute a 0-100 quality score and actionable refactor suggestions."""
+    errors, warnings = validate_skill(skill_dir)
+    score = 100
+    suggestions: list[str] = []
     if errors:
-        for error in errors:
-            print(f"FAIL: {error}", file=sys.stderr)
+        score -= min(50, 20 * len(errors))
+        suggestions.append(f"Fix {len(errors)} hard validation error(s) first.")
+    skill_md = skill_dir / "SKILL.md"
+    line_count = 0
+    if skill_md.is_file():
+        content = skill_md.read_text(encoding="utf-8", errors="replace")
+        line_count = len(content.splitlines())
+        parsed = parse_frontmatter(content)
+        fields, body = parsed if parsed else ({}, content)
+        desc = str(fields.get("description", ""))
+        if line_count > 300:
+            score -= 15; suggestions.append(f"SKILL.md is {line_count} lines; trim under 250 lines using references/.")
+        elif line_count > 250:
+            score -= 5; suggestions.append(f"SKILL.md is {line_count} lines; consider trimming under 250 lines.")
+        if not any(neg in desc.casefold() for neg in NEGATIVE_CUES):
+            score -= 10; suggestions.append("Add an explicit negative trigger boundary (`Do not use for ...`) to `description`.")
+        if "license" not in fields:
+            score -= 5; suggestions.append("Add `license` (e.g. `MIT`) to frontmatter for open-source clarity.")
+        found_filler = [phrase for phrase in GENERIC_FILLER_PHRASES if phrase in body.casefold()]
+        if found_filler:
+            score -= min(15, 5 * len(found_filler))
+            suggestions.append(f"Replace generic filler phrase(s): {', '.join(found_filler)}.")
+        if line_count > 150 and not (skill_dir / "references").is_dir() and not (skill_dir / "examples").is_dir():
+            score -= 10; suggestions.append("Use Level-3 progressive disclosure (`references/` or `examples/`).")
+    has_evals = (skill_dir / "evals" / "evals.json").is_file()
+    if not has_evals:
+        score -= 15; suggestions.append("Add `evals/evals.json` with trigger and functional test cases.")
+    return {"skill": skill_dir.name, "path": str(skill_dir), "score": max(0, score),
+            "lines": line_count, "has_evals": has_evals, "errors": errors,
+            "warnings": warnings, "suggestions": suggestions}
+
+
+def discover_skill_dirs(root: Path) -> list[Path]:
+    if (root / "SKILL.md").is_file():
+        return [root]
+    return sorted(child for child in root.iterdir() if child.is_dir() and (child / "SKILL.md").is_file())
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="Validate Agent Skill directories against agentskills.io.")
+    parser.add_argument("path", help="Skill directory (or parent directory with --all)")
+    parser.add_argument("--all", action="store_true", help="Validate all skill subdirectories under path")
+    parser.add_argument("--json", action="store_true", help="Emit JSON output")
+    args = parser.parse_args(argv[1:])
+    target = Path(args.path).expanduser().resolve()
+    dirs = discover_skill_dirs(target) if args.all else [target]
+    if not dirs:
+        print(f"FAIL: no skill directories with SKILL.md found under {target}", file=sys.stderr)
         return 1
-    print(f"OK: {target.name} passed all skill validation checks")
-    return 0
+    results = []
+    any_error = False
+    for skill_dir in dirs:
+        errors, warnings = validate_skill(skill_dir)
+        any_error |= bool(errors)
+        results.append({"skill": skill_dir.name, "path": str(skill_dir), "ok": not errors,
+                        "errors": errors, "warnings": warnings})
+    if args.json:
+        print(json.dumps(results, indent=2))
+    else:
+        for item in results:
+            for warning in item["warnings"]:
+                print(f"WARN [{item['skill']}]: {warning}")
+            if item["errors"]:
+                for error in item["errors"]:
+                    print(f"FAIL [{item['skill']}]: {error}", file=sys.stderr)
+            else:
+                print(f"OK: {item['skill']} passed all skill validation checks")
+    return 1 if any_error else 0
+
+
 
 
 if __name__ == "__main__":

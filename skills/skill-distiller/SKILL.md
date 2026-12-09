@@ -7,6 +7,10 @@ description: >-
   process as a skill, package what we just did into an agent skill, or build a reusable
   skill from a GitHub PR, repo, or document. Do not use for one-off task execution or
   editing an unrelated codebase without creating or refactoring a skill.
+license: MIT
+compatibility: Works with Antigravity, Claude Code, Codex, Cursor, and any agentskills.io runtime. Requires Python 3.10+ for the bundled validator and CLI.
+metadata:
+  version: "2.0.0"
 ---
 
 # Skill Distiller
@@ -15,6 +19,14 @@ Converts a real workflow (from the current session or an external source such as
 
 > Read [references/community-standards.md](./references/community-standards.md) before authoring the final files if you need the full specification, description-writing heuristics, or anti-pattern checklist.
 > See [examples/pr-review-split-case-study.md](./examples/pr-review-split-case-study.md) for a worked example distilled from a real GitHub PR session, and [examples/validator-evals-case-study.md](./examples/validator-evals-case-study.md) for one where the source is a repository and the interview decides design severity.
+
+## Select Mode
+
+Pick the mode matching the user's intent (ask if ambiguous):
+
+1. **Mode A — Distill (create a new skill):** Phases 1–4 below.
+2. **Mode B — Audit & refactor (upgrade an existing skill):** see the last section.
+3. **Mode C — Evaluate (design trigger and functional evals):** see the last section.
 
 ## Core Principles
 
@@ -89,7 +101,10 @@ Run the bundled validator on the newly created skill directory:
 
 ```bash
 python3 ~/.agents/skills/skill-distiller/scripts/validate_skill.py <path-to-skill-dir>
+python3 ~/.agents/skills/skill-distiller/scripts/skill_cli.py audit <path-to-skill-dir>
 ```
+
+`validate_skill.py` exits `0` (`OK`) and `audit` reports a score; aim for >= 90/100 and address its suggestions.
 
 The validator must exit `0` (`OK`). It checks:
 1. Valid YAML frontmatter (`name`, `description`), length limits, character rules, and folder-name match.
@@ -105,3 +120,17 @@ Finally, verify **3-axis triggering** mentally with the user:
 - **Negative trigger:** Must stay dormant on unrelated tasks.
 
 Then, when the user wants proof, run each eval prompt twice in fresh sessions (with the skill, and with no skill or the previous version) and compare both against `expected_output` and `assertions`; the skill is credited only with what it adds over the baseline (see [references/community-standards.md](./references/community-standards.md) section 4). Report the created file paths, validator output, and how to invoke or test the new skill.
+
+---
+
+## Mode B: Audit & Refactor (Existing Skill)
+
+1. Run `python3 ~/.agents/skills/skill-distiller/scripts/skill_cli.py audit <skill-dir>` (add `--all` for a tree, `--json` for machine output).
+2. Report the score (`0–100`), hard errors, warnings, and a refactor plan: trim `SKILL.md` above 250 lines into `references/`, tighten `description` with negative triggers, remove filler, add `evals/evals.json`.
+3. Confirm scope with the user, apply the edits, then re-run `validate_skill.py` and `audit` to prove the improvement.
+
+## Mode C: Evaluate (Trigger & Functional Evals)
+
+1. Read [references/eval-schema.md](./references/eval-schema.md) for the alternative `triggers` / `functional` layout; both that layout and the `evals[]` layout in Phase 3 validate.
+2. Draft or expand `evals/evals.json` covering all three trigger axes (`obvious`, `paraphrased`, `negative`, with at least one near-miss negative) plus 2–3 realistic functional prompts with observable assertions.
+3. Validate with `validate_skill.py <skill-dir>` and walk through the trigger cases with the user to catch false positives or missed phrasings.

@@ -25,9 +25,8 @@ jobs:
 
       - name: Validate all packaged skills
         run: |
-          for d in skills/*/; do
-            python3 skills/skill-distiller/scripts/validate_skill.py "$d"
-          done
+          python3 skills/skill-distiller/scripts/validate_skill.py skills --all
+          python3 skills/skill-distiller/scripts/skill_cli.py audit skills --all
 
       - name: Run validator unit tests
         run: python3 scripts/test-validate-skill.py

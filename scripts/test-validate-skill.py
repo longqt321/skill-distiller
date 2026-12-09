@@ -179,6 +179,21 @@ class ValidateSkillTests(unittest.TestCase):
             _, warnings = self.mod.validate_skill(self._make(tmp, desc, self.GOOD_EVALS, body))
             self.assertTrue(any("generic filler" in w for w in warnings), warnings)
 
+    def test_indented_fences_are_ignored_by_link_and_filler_checks(self) -> None:
+        desc = "Use when testing. Do not use for others."
+        body = (
+            "  ```\n"
+            "[example](./not-created.md)\n"
+            "follow best practices\n"
+            "  ```\n"
+            "  ~~~~~\n"
+            "  [other](./also-missing.md)\n"
+            "  ~~~~~\n"
+            "Valid body.\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.mod.validate_skill(self._make(tmp, desc, self.GOOD_EVALS, body)), ([], []))
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(ValidateSkillTests)

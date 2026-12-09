@@ -31,7 +31,10 @@ FILLER_PHRASES = (
     "use common sense",
 )
 NEGATIVE_CUES = ("do not use", "don't use", "not for")
-QUOTED_RE = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d')
+QUOTED_RE = re.compile(
+    r"\"[^\"\n]*\"|(?<!\w)'[^'\n]*'(?!\w)|\u201c[^\u201d\n]*\u201d|\u2018[^\u2019\n]*\u2019"
+)
+FENCE_RE = re.compile(r"^(?P<f>`{3,}|~{3,}).*?^(?P=f)[ \t]*$", re.DOTALL | re.MULTILINE)
 SECRET_RE = re.compile(
     r"(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z\-_]{30,})"
 )
@@ -103,15 +106,23 @@ def validate_evals(skill_dir: Path, name: str) -> list[str]:
         if not isinstance(case, dict):
             errors.append(f"{label} must be an object")
             continue
-        if case.get("id") in seen or "id" not in case:
-            errors.append(f"{label} needs a unique `id`")
-        seen.add(case.get("id"))
+        case_id = case.get("id")
+        if isinstance(case_id, bool) or not isinstance(case_id, (int, str)):
+            errors.append(f"{label} needs an `id` that is an integer or string")
+        elif case_id in seen:
+            errors.append(f"{label} has duplicate `id` {case_id!r}")
+        else:
+            seen.add(case_id)
         for key in ("prompt", "expected_output"):
             if not isinstance(case.get(key), str) or not case[key].strip():
                 errors.append(f"{label} needs a non-empty string `{key}`")
-        for rel in case.get("files", []):
-            if not (skill_dir / rel).is_file():
-                errors.append(f"{label} references missing file {rel!r}")
+        files = case.get("files", [])
+        if not isinstance(files, list) or not all(isinstance(f, str) and f for f in files):
+            errors.append(f"{label} `files` must be a list of non-empty path strings")
+        else:
+            for rel in files:
+                if not (skill_dir / rel).is_file():
+                    errors.append(f"{label} references missing file {rel!r}")
         assertions = case.get("assertions", [])
         if not isinstance(assertions, list) or not all(isinstance(a, str) and a.strip() for a in assertions):
             errors.append(f"{label} `assertions` must be a list of non-empty strings")
@@ -170,8 +181,8 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
     elif line_count > 300:
         warnings.append(f"SKILL.md is {line_count} lines (consider moving detail to references/)")
 
-    # Strip fenced code blocks before checking markdown links and personal paths
-    stripped_body = re.sub(r"```.*?```", "", body, flags=re.DOTALL)
+    # Strip fenced code blocks (``` or ~~~) before checking markdown links and personal paths
+    stripped_body = FENCE_RE.sub("", body)
     unquoted = QUOTED_RE.sub("", re.sub(r"`[^`]*`", "", stripped_body)).casefold()
     for phrase in FILLER_PHRASES:
         if phrase in unquoted:

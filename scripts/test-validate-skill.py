@@ -146,6 +146,39 @@ class ValidateSkillTests(unittest.TestCase):
             _, warnings = self.mod.validate_skill(skill)
             self.assertEqual(warnings, [])
 
+    def test_malformed_eval_fields_return_errors_not_crashes(self) -> None:
+        desc = "Use when testing. Do not use for others."
+        ok = '{"id": 2, "prompt": "c", "expected_output": "d"}'
+        for field, needle in (
+            ('"id": []', "integer or string"),
+            ('"id": true', "integer or string"),
+            ('"id": 1, "prompt": "a", "expected_output": "b", "files": null', "`files` must be a list"),
+            ('"id": 1, "prompt": "a", "expected_output": "b", "files": [1]', "`files` must be a list"),
+            ('"id": 1, "prompt": "a", "expected_output": "b", "assertions": "x"', "`assertions` must be a list"),
+            ('"id": 2, "prompt": "a", "expected_output": "b"', "duplicate `id`"),
+        ):
+            body = '{"skill_name": "my-skill", "evals": [{%s}, %s]}' % (field, ok)
+            with tempfile.TemporaryDirectory() as tmp:
+                errors, _ = self.mod.validate_skill(self._make(tmp, desc, body))
+                self.assertTrue(any(needle in e for e in errors), (field, errors))
+
+    def test_filler_examples_in_quotes_and_fences_do_not_warn(self) -> None:
+        desc = "Use when testing. Do not use for others."
+        bodies = (
+            "Avoid 'follow best practices' style text.\n",
+            "Avoid \u2018follow best practices\u2019 style text.\n",
+            "~~~\nfollow best practices\n~~~\n",
+            "````\nfollow best practices\n````\n",
+        )
+        for body in bodies:
+            with tempfile.TemporaryDirectory() as tmp:
+                _, warnings = self.mod.validate_skill(self._make(tmp, desc, self.GOOD_EVALS, body))
+                self.assertEqual(warnings, [], body)
+        with tempfile.TemporaryDirectory() as tmp:
+            body = "Don't skip it. Always follow best practices. Don't ignore this.\n"
+            _, warnings = self.mod.validate_skill(self._make(tmp, desc, self.GOOD_EVALS, body))
+            self.assertTrue(any("generic filler" in w for w in warnings), warnings)
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(ValidateSkillTests)

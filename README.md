@@ -75,6 +75,8 @@ python3 ~/.agents/skills/skill-distiller/scripts/validate_skill.py path/to/my-sk
 
 Contributions—bug fixes, validator improvements, and new community skills under `skills/<skill-name>/`—are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md) for guidelines and validation gates.
 
+Pull requests are checked automatically by GitHub Actions CI (`validate_skill.py`, unit tests, and `install.sh` tests) and reviewed by Greptile (configured via [`greptile.json`](./greptile.json)).
+
 ## License
 
 [MIT](./LICENSE)

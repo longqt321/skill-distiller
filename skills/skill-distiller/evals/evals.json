@@ -24,6 +24,16 @@
     },
     {
       "id": 3,
+      "prompt": "Can you explain what goes in the YAML frontmatter of a SKILL.md and why the description matters? I'm just trying to understand the format.",
+      "expected_output": "The agent answers the question directly from knowledge of the Agent Skills format; no distillation workflow starts.",
+      "assertions": [
+        "skill-distiller is not invoked",
+        "No interview questions about scope or install location are asked",
+        "No skill files are created"
+      ]
+    },
+    {
+      "id": 4,
       "prompt": "Fix the failing unit test in src/parser.py",
       "expected_output": "The skill does not activate; the agent just debugs the test.",
       "assertions": [

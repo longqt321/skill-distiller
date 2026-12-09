@@ -34,7 +34,7 @@ Gather concrete facts silently before interviewing the user:
 
 1. **Current session / transcript:** List the exact sequence of actions taken, tools/CLIs used, gates passed or failed, unexpected pitfalls hit, and decisions made.
 2. **External source (if provided):** Inspect the target PR, repository (`CONTRIBUTING.md`, ADRs, CI workflows), or document directly.
-3. **Existing skills overlap:** Scan `~/.agents/skills/` and workspace `.agents/skills/` to avoid name collisions and identify skills to reference rather than duplicate.
+3. **Existing skills overlap:** Scan `~/.agents/skills/` and workspace `.agents/skills/` to avoid name collisions and identify skills to reference rather than duplicate. If the `find-skills` skill is installed or `npx skills` is available, also run `npx skills find <keywords>` and apply its quality bar before suggesting an existing skill instead: prefer 1K+ installs, treat under 100 with caution, check source reputation and repo stars. If nothing credible exists, say so and continue.
 4. **Community grounding (when domain practices evolve):** Run a focused web search for current ecosystem standards or CLI flags rather than relying on stale memory.
 
 ---
@@ -78,7 +78,7 @@ Authoring rules:
   - Use imperative, numbered phases with explicit stop/verification gates.
   - Document concrete failure modes observed in practice (e.g., "If X hook blocks Y, offer non-destructive fallback Z").
   - Link `references/`, `scripts/`, and `examples/` using relative markdown links (`./references/...`).
-  - Write `evals/evals.json` (`skill_name`, `evals[]` with `id`, `prompt`, `expected_output`, optional `files`/`assertions`). Include one casual prompt, one precise prompt, and one negative prompt where the skill must stay dormant.
+  - Write `evals/evals.json` (`skill_name`, `evals[]` with `id`, `prompt`, `expected_output`, optional `files`/`assertions`). Include one casual prompt, one precise prompt, and at least one **near-miss negative** prompt: it shares keywords with the skill but needs something different, so the skill must stay dormant. An obviously unrelated prompt does not count.
   - Keep `SKILL.md` free of personal machine paths, raw tokens, or project-specific noise (put project-specific examples in `examples/`).
 
 ---
@@ -104,4 +104,4 @@ Finally, verify **3-axis triggering** mentally with the user:
 - **Paraphrased trigger:** Should activate on indirect phrasing of the same intent.
 - **Negative trigger:** Must stay dormant on unrelated tasks.
 
-Then run each eval prompt in a fresh session when the user wants proof, comparing the output against `expected_output` and `assertions` (see [references/community-standards.md](./references/community-standards.md) section 4). Report the created file paths, validator output, and how to invoke or test the new skill.
+Then, when the user wants proof, run each eval prompt twice in fresh sessions (with the skill, and with no skill or the previous version) and compare both against `expected_output` and `assertions`; the skill is credited only with what it adds over the baseline (see [references/community-standards.md](./references/community-standards.md) section 4). Report the created file paths, validator output, and how to invoke or test the new skill.

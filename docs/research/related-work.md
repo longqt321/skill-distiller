@@ -51,9 +51,9 @@ Compared on 2026-12-09 against three sources, read directly from their repositor
 
 | # | Gap | Source | Cost | Suggested change |
 | --- | --- | --- | --- | --- |
-| 1 | Overlap check is local only | find-skills | low | Add an optional `npx skills find <keywords>` step to Phase 1, with find-skills' quality thresholds |
-| 2 | Near-miss negative trigger tests | skill-creator | low | Extend the evals guidance: require at least one near-miss negative, not only an unrelated one |
-| 3 | No with/without-skill baseline | skill-creator | medium | Document a baseline run protocol in `community-standards.md`; do not build a runner |
+| 1 | Overlap check is local only (done in Phase 1) | find-skills | low | Add an optional `npx skills find <keywords>` step to Phase 1, with find-skills' quality thresholds |
+| 2 | Near-miss negative trigger tests (done in Phase 3 and standards) | skill-creator | low | Extend the evals guidance: require at least one near-miss negative, not only an unrelated one |
+| 3 | No with/without-skill baseline (protocol documented) | skill-creator | medium | Document a baseline run protocol in `community-standards.md`; do not build a runner |
 | 4 | No check that steps come from observed reality | book-to-skill | medium | Optional `grounding.json` listing each step's evidence (command, transcript line, file); validator warns on steps with none |
 | 5 | No scan of generated skill for injection | book-to-skill | medium | Advisory pattern scan in the validator, warning only |
 | 6 | No provenance | book-to-skill | low | Optional `provenance.json` (source, date, distiller version) |

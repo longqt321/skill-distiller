@@ -43,8 +43,17 @@ Before declaring a skill production-ready, test across three axes:
    - Obvious prompt (uses keywords from `description`) → activates.
    - Paraphrased prompt (same intent, different wording/language) → activates.
    - Unrelated / adjacent prompt (covered by `Do not use for`) → does **not** activate.
+   - Make at least one negative a **near-miss** (shares keywords but needs another skill); an obviously unrelated prompt tests nothing.
 2. **Functional tests:** Run any bundled scripts on both a valid fixture and an adversarial/broken fixture; verify exact exit codes and messages.
 3. **Failure-mode / safety tests:** Verify the skill stops for confirmation on destructive/remote actions and degrades cleanly when a tool, hook, or dependency is unavailable.
+
+### Baseline protocol (with vs without the skill)
+
+For each case in `evals/evals.json`, run the same prompt in two fresh sessions started in the same turn:
+- **New skill:** one session with the skill installed, one with no skill.
+- **Improving a skill:** one session with the new version, one with a snapshot of the old version (`cp -r <skill> <workspace>/skill-snapshot/` before editing).
+
+Save outputs under `<skill>-workspace/iteration-<N>/<eval-id>/{with_skill,baseline}/`, grade each assertion PASS or FAIL with quoted evidence, and keep the skill only if it beats the baseline. Adapted from Anthropic's `skill-creator`; no runner is shipped, the agent performs the runs.
 
 ## 5. Common Anti-Patterns to Avoid
 

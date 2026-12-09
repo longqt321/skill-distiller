@@ -20,8 +20,8 @@ The recommended option was marked on each question; the user took all three reco
 
 ## 3. Failure Modes Hit and How They Were Resolved
 
-1. **Self-test would fail.** The filler check initially flagged `SKILL.md` itself, because Core Principle 1 *quotes* "handle errors gracefully" as an anti-example. Fix: strip inline code and quoted text before scanning, with a test proving a quoted phrase does not warn and a bare one does.
-2. **Existing tests assumed no evals.** The earlier tests only assert that specific error messages appear (`any(...)`), so extra errors were harmless; only the "shipped skill passes" test needed the skill to gain an `evals.json`.
+1. **Self-test hazard (anticipated, not observed).** Core Principle 1 *quotes* "handle errors gracefully" as an anti-example, so a naive substring scan would flag `SKILL.md` itself. The filler check was therefore written to strip inline code and quoted text first, with a test showing a quoted phrase does not warn and a bare one does.
+2. **Existing tests assumed no evals.** By reading them beforehand: the earlier tests only assert that specific error messages appear (`any(...)`), so extra errors were harmless; only the "shipped skill passes" test needed the skill to gain an `evals.json`.
 3. **Breaking change for existing skills.** Any skill distilled earlier now fails CI until it adds `evals.json` and a negative clause. This was recorded in the PR description and CHANGELOG instead of being hidden behind a flag.
 4. **`gh pr create` failed on first attempt** ("must first push the current branch" even though the push had printed a remote hint). Fallback that worked: pass `--head <branch> --base main` explicitly.
 

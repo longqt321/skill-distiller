@@ -66,6 +66,7 @@ Create the skill directory with only the folders actually needed:
 ├── SKILL.md            # Required: YAML frontmatter + crisp procedure (<=500 lines)
 ├── references/         # Optional: bulky specs, checklists, rubrics, templates
 ├── scripts/            # Optional: deterministic validators or CLI helpers
+├── evals/evals.json    # Required: 2-3+ realistic test prompts with expected_output (+ optional assertions)
 └── examples/           # Optional: worked case studies / input-output pairs
 ```
 
@@ -77,6 +78,7 @@ Authoring rules:
   - Use imperative, numbered phases with explicit stop/verification gates.
   - Document concrete failure modes observed in practice (e.g., "If X hook blocks Y, offer non-destructive fallback Z").
   - Link `references/`, `scripts/`, and `examples/` using relative markdown links (`./references/...`).
+  - Write `evals/evals.json` (`skill_name`, `evals[]` with `id`, `prompt`, `expected_output`, optional `files`/`assertions`). Include one casual prompt, one precise prompt, and one negative prompt where the skill must stay dormant.
   - Keep `SKILL.md` free of personal machine paths, raw tokens, or project-specific noise (put project-specific examples in `examples/`).
 
 ---
@@ -95,10 +97,11 @@ The validator must exit `0` (`OK`). It checks:
 3. `SKILL.md` line budget (≤ 500 lines; warns above 300).
 4. All relative markdown links resolve to existing files inside the skill directory.
 5. No hardcoded personal home paths (`/home/<user>/`, `/Users/<user>/`) or obvious secret patterns.
+6. `description` has a `Do not use for ...` clause and `evals/evals.json` is valid (>= 2 cases, unique ids, existing `files`). Generic filler phrases in the body only warn.
 
 Finally, verify **3-axis triggering** mentally with the user:
 - **Obvious trigger:** Should activate on direct phrasing.
 - **Paraphrased trigger:** Should activate on indirect phrasing of the same intent.
 - **Negative trigger:** Must stay dormant on unrelated tasks.
 
-Report the created file paths, validator output, and how to invoke or test the new skill.
+Then run each eval prompt in a fresh session when the user wants proof, comparing the output against `expected_output` and `assertions` (see [references/community-standards.md](./references/community-standards.md) section 4). Report the created file paths, validator output, and how to invoke or test the new skill.

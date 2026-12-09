@@ -8,10 +8,13 @@ Stdlib-only validator checking:
 4. Line budget (<= 500 lines hard limit; warns above 300 lines).
 5. Relative markdown links resolve to existing files within the skill directory.
 6. No hardcoded personal home paths or obvious secret literals.
+7. Description states when NOT to use the skill; `evals/evals.json` follows the
+   agentskills.io layout (>= 2 cases); generic filler phrases in the body warn.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -20,6 +23,15 @@ NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 XML_TAG_RE = re.compile(r"<[A-Za-z/][^>]*>")
 LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 HOME_PATH_RE = re.compile(r"(?:/home/[A-Za-z0-9._-]+/|/Users/[A-Za-z0-9._-]+/|C:\\Users\\[^\\\s]+\\)")
+FILLER_PHRASES = (
+    "handle errors appropriately",
+    "handle errors gracefully",
+    "follow best practices",
+    "ensure code quality",
+    "use common sense",
+)
+NEGATIVE_CUES = ("do not use", "don't use", "not for")
+QUOTED_RE = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d')
 SECRET_RE = re.compile(
     r"(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z\-_]{30,})"
 )
@@ -70,6 +82,42 @@ def parse_frontmatter(text: str) -> tuple[dict[str, str], str] | None:
     return fields, body
 
 
+def validate_evals(skill_dir: Path, name: str) -> list[str]:
+    """Check evals/evals.json against the agentskills.io evaluating-skills layout."""
+    path = skill_dir / "evals" / "evals.json"
+    if not path.is_file():
+        return ["missing evals/evals.json (see https://agentskills.io/skill-creation/evaluating-skills)"]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"evals/evals.json is not valid JSON: {exc}"]
+    errors: list[str] = []
+    if not isinstance(data, dict) or data.get("skill_name") != name:
+        errors.append(f"evals/evals.json `skill_name` must equal {name!r}")
+    cases = data.get("evals") if isinstance(data, dict) else None
+    if not isinstance(cases, list) or len(cases) < 2:
+        return errors + ["evals/evals.json needs an `evals` list with at least 2 cases"]
+    seen: set[object] = set()
+    for idx, case in enumerate(cases, 1):
+        label = f"evals[{idx}]"
+        if not isinstance(case, dict):
+            errors.append(f"{label} must be an object")
+            continue
+        if case.get("id") in seen or "id" not in case:
+            errors.append(f"{label} needs a unique `id`")
+        seen.add(case.get("id"))
+        for key in ("prompt", "expected_output"):
+            if not isinstance(case.get(key), str) or not case[key].strip():
+                errors.append(f"{label} needs a non-empty string `{key}`")
+        for rel in case.get("files", []):
+            if not (skill_dir / rel).is_file():
+                errors.append(f"{label} references missing file {rel!r}")
+        assertions = case.get("assertions", [])
+        if not isinstance(assertions, list) or not all(isinstance(a, str) and a.strip() for a in assertions):
+            errors.append(f"{label} `assertions` must be a list of non-empty strings")
+    return errors
+
+
 def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -110,6 +158,11 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
             errors.append("`description` must not contain XML/HTML tags")
         if not any(cue in description.casefold() for cue in ("use when", "use for", "trigger", "activate")):
             warnings.append("`description` has no explicit trigger cue (e.g., 'Use when ...')")
+        if not any(cue in description.casefold() for cue in NEGATIVE_CUES):
+            errors.append("`description` must state when NOT to use the skill (e.g., 'Do not use for ...')")
+
+    if name:
+        errors.extend(validate_evals(skill_dir, name))
 
     line_count = len(content.splitlines())
     if line_count > 500:
@@ -119,6 +172,10 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
 
     # Strip fenced code blocks before checking markdown links and personal paths
     stripped_body = re.sub(r"```.*?```", "", body, flags=re.DOTALL)
+    unquoted = QUOTED_RE.sub("", re.sub(r"`[^`]*`", "", stripped_body)).casefold()
+    for phrase in FILLER_PHRASES:
+        if phrase in unquoted:
+            warnings.append(f"generic filler in SKILL.md: {phrase!r}; replace with a concrete command or failure mode")
     for match in LINK_RE.finditer(stripped_body):
         target = match.group(1).strip().split("#", 1)[0]
         if not target or target.startswith(("http://", "https://", "mailto:", "file://")):

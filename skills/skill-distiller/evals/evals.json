@@ -1,0 +1,39 @@
+{
+  "skill": "skill-distiller",
+  "triggers": {
+    "obvious": [
+      "Turn the workflow we just completed into a reusable agent skill.",
+      "Use skill-distiller to package this GitHub PR lifecycle into a SKILL.md.",
+      "Audit and refactor my existing skill in ~/.agents/skills/my-skill."
+    ],
+    "paraphrased": [
+      "Save all the lessons and steps from this session so I can reuse them in other projects.",
+      "Help me clean up this messy SKILL.md and add trigger evaluation tests.",
+      "Package this repo's deployment runbook as an open-standard agent skill."
+    ],
+    "negative": [
+      "Fix the failing unit test in src/parser.py.",
+      "Explain the difference between git rebase and git merge.",
+      "Create a new React component for the settings page."
+    ]
+  },
+  "functional": [
+    {
+      "prompt": "Distill our PR review and split session into a reusable skill",
+      "assertions": [
+        "Inspects session/existing skills before interviewing",
+        "Runs branch-by-branch interview one decision at a time before writing files",
+        "Produces SKILL.md <= 500 lines with valid agentskills.io frontmatter and negative trigger",
+        "Runs validate_skill.py and skill_cli.py audit and confirms exit 0"
+      ]
+    },
+    {
+      "prompt": "Audit an existing skill directory and recommend improvements",
+      "assertions": [
+        "Runs skill_cli.py audit on the target directory",
+        "Reports score breakdown and concrete progressive-disclosure or trigger fixes",
+        "Does not rewrite files without confirming scope with the user"
+      ]
+    }
+  ]
+}

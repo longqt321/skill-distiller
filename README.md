@@ -11,11 +11,10 @@ Works out of the box with **Antigravity**, **Claude Code**, **OpenAI Codex**, **
 
 Most AI-generated skills fail because they produce generic advice ("handle errors appropriately") instead of encoding real commands, observed failure modes, and hard-won gates.
 
-`skill-distiller` enforces a disciplined 4-phase loop:
-1. **Source Extraction** — Reads the real session/PR/repo first and checks for overlap with installed skills.
-2. **Branch-by-Branch Interview** — Walks through scope, triggers, safety gates, error handling, code vs. instruction-only, and install location one decision at a time before writing a single file.
-3. **3-Level Progressive Disclosure** — Keeps L1 frontmatter crisp (≤ 1,024 chars), L2 `SKILL.md` concise (≤ 500 lines), and moves deep references, scripts, and worked examples into L3 subdirectories.
-4. **Automated Validation** — Runs a stdlib-only Python validator (`validate_skill.py`) checking YAML frontmatter, naming, XML-free descriptions, line budget, relative links, and hardcoded personal paths/secrets.
+`skill-distiller` v2 supports **3 operational modes** backed by stdlib-only validation and audit tooling:
+1. **Distill (create a new skill):** extract real execution steps from a session/PR/repo, run a branch-by-branch interview, then scaffold with `skill_cli.py init`.
+2. **Audit & refactor (upgrade an existing skill):** score it 0–100 with `skill_cli.py audit` for conciseness, negative triggers, filler and eval coverage.
+3. **Evaluate (design trigger and functional evals):** author and validate `evals/evals.json` covering obvious, paraphrased, near-miss negative triggers plus functional assertions.
 
 ## Installation (Linux)
 

@@ -23,13 +23,12 @@ jobs:
           bash -n install.sh
           bash -n scripts/test-install.sh
 
-      - name: Validate all packaged skills
+      - name: Validate and audit all packaged skills
         run: |
-          for d in skills/*/; do
-            python3 skills/skill-distiller/scripts/validate_skill.py "$d"
-          done
+          python3 skills/skill-distiller/scripts/validate_skill.py skills --all
+          python3 skills/skill-distiller/scripts/skill_cli.py audit skills --all
 
-      - name: Run validator unit tests
+      - name: Run validator and CLI unit tests
         run: python3 scripts/test-validate-skill.py
 
       - name: Run installer tests

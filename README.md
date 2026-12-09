@@ -1,5 +1,8 @@
 # skill-distiller
 
+[![CI](https://github.com/longqt321/skill-distiller/actions/workflows/ci.yml/badge.svg)](https://github.com/longqt321/skill-distiller/actions/workflows/ci.yml)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
 An open-standard, cross-agent **meta-skill** that distills any completed workflow—session transcript, GitHub PR lifecycle, repository runbook, or external reference—into a clean, validated **Agent Skill** (`SKILL.md`).
 
 Works out of the box with **Antigravity**, **Claude Code**, **OpenAI Codex**, **Cursor**, and any runtime supporting the open [Agent Skills specification](https://agentskills.io/specification).
